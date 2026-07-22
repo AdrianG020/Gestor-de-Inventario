@@ -1,0 +1,147 @@
+========================================================
+GUÍA DE DESPLIEGUE — Inventory Manager en internet
+Usando: Neon (PostgreSQL gratis) + Render (servidor gratis)
+========================================================
+Con esto tu proyecto queda accesible en una URL pública
+tipo: https://inventory-manager-adrian.onrender.com
+que enlazas directo desde tu portafolio.
+
+Nota: los planes gratuitos de estos servicios pueden
+cambiar con el tiempo. Si algo en la interfaz no se ve
+exactamente igual a lo descrito aquí, el concepto general
+se mantiene: crear la base de datos, copiar su URL de
+conexión, y conectar tu repo de GitHub a un servicio que
+corra "npm install" + "npm start".
+
+
+--------------------------------------------------------
+PARTE 1 — Base de datos en Neon (PostgreSQL gratis)
+--------------------------------------------------------
+
+1. Ve a https://neon.tech y crea una cuenta (puedes usar
+   tu cuenta de GitHub para entrar más rápido).
+
+2. Crea un proyecto nuevo. Te va a pedir un nombre de
+   base de datos — puedes dejar el que sugiere o poner
+   "inventory_db".
+
+3. En el dashboard del proyecto, busca "Connection string"
+   (o "Connection Details"). Copia la URL completa, se ve
+   parecida a esto:
+
+   postgresql://usuario:password@ep-algo-123456.us-east-2.aws.neon.tech/inventory_db?sslmode=require
+
+   GUÁRDALA, la vas a necesitar dos veces (paso 4 y Parte 2).
+
+4. Corre la migración contra esta base de datos remota,
+   desde tu Ubuntu (con psql ya instalado):
+
+   psql "postgresql://usuario:password@ep-algo-123456.us-east-2.aws.neon.tech/inventory_db?sslmode=require" -f server/db/migrations/001_create_products.sql
+
+   (Usa la URL real que copiaste, entre comillas dobles
+   tal como está aquí arriba)
+
+   Si sale bien, verás: CREATE TABLE, CREATE INDEX, INSERT 0 3
+
+
+--------------------------------------------------------
+PARTE 2 — Subir el código actualizado a GitHub
+--------------------------------------------------------
+Antes de desplegar, sube los cambios que hicimos (servidor
+único, rutas relativas, soporte de DATABASE_URL):
+
+cd ~/inventory-manager-node
+git add .
+git commit -m "feat: un solo servidor sirve API + frontend, listo para desplegar"
+git push
+
+
+--------------------------------------------------------
+PARTE 3 — Servidor en Render (gratis)
+--------------------------------------------------------
+
+1. Ve a https://render.com y crea una cuenta (puedes
+   entrar con GitHub directamente, más rápido y además
+   le da permiso a Render de ver tus repos).
+
+2. En el dashboard, click en "New +" -> "Web Service".
+
+3. Elige "Build and deploy from a Git repository" y
+   selecciona tu repo "inventory-manager-node".
+
+4. Configura así:
+   - Name: inventory-manager-adrian (o el que quieras,
+     será parte de tu URL pública)
+   - Root Directory: server
+     (IMPORTANTE: como package.json está dentro de
+     "server/", hay que decirle a Render que trabaje
+     desde ahí)
+   - Runtime: Node
+   - Build Command: npm install
+   - Start Command: npm start
+   - Instance Type: Free
+
+5. Antes de crear el servicio, busca la sección
+   "Environment Variables" y agrega:
+
+   DATABASE_URL = (pega aquí la misma URL de Neon del paso 3 de la Parte 1)
+
+   No hace falta agregar DB_HOST, DB_USER, etc. por
+   separado — el código ya detecta DATABASE_URL y la usa
+   directamente (ver server/src/config/db.js).
+
+6. Click en "Create Web Service". Render va a instalar
+   dependencias y arrancar tu app — esto tarda unos
+   minutos la primera vez. Puedes ver el progreso en los
+   logs, en tiempo real.
+
+7. Cuando termine, arriba vas a ver tu URL pública, algo
+   como:
+   https://inventory-manager-adrian.onrender.com
+
+   Ábrela — deberías ver tu app funcionando, con los 3
+   productos de ejemplo, ¡ya en internet!
+
+
+--------------------------------------------------------
+NOTA IMPORTANTE sobre el plan gratuito de Render
+--------------------------------------------------------
+En el plan Free, si nadie visita tu app por un rato
+(normalmente ~15 minutos de inactividad), Render "duerme"
+el servidor para ahorrar recursos. La próxima vez que
+alguien entre, tarda unos 30-50 segundos en "despertar"
+antes de responder — es normal, no es un error. Para un
+portafolio esto es aceptable (un reclutador esperará esos
+segundos sin problema), pero si algún día quieres que
+siempre responda al instante, existen planes pagos que
+evitan que el servidor duerma.
+
+
+--------------------------------------------------------
+PARTE 4 — Enlazarlo desde tu portafolio
+--------------------------------------------------------
+Ya con la URL pública funcionando, dime cuál te quedó y
+actualizamos la tarjeta del proyecto "Gestor de
+voluntarios"... digo, la de "Inventario" en tu
+portfolio-site (archivo index.html, sección #proyectos),
+reemplazando el placeholder por el link real.
+
+
+--------------------------------------------------------
+SI ALGO FALLA
+--------------------------------------------------------
+
+El deploy en Render falla en el build
+  -> Revisa los logs (Render los muestra en vivo). Lo más
+     común: "Root Directory" mal puesto (debe ser "server",
+     no la raíz del repo).
+
+La app carga pero da error de conexión a la base de datos
+  -> Revisa que copiaste la URL de Neon completa y
+     correcta en la variable DATABASE_URL de Render (sin
+     espacios de más, con el ?sslmode=require al final).
+
+"relation products does not exist"
+  -> Significa que la migración (Parte 1, paso 4) no se
+     corrió contra la base de Neon. Vuelve a correr ese
+     comando psql.
